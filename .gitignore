@@ -1,0 +1,11 @@
+node_modules
+.next
+out
+*.tsbuildinfo
+.env*.local
+
+# Original references and retired demo imagery stay local.
+/public/Cruise Denim Images/
+/public/logo.jpeg
+/public/taline.jpeg
+/public/fashion/
