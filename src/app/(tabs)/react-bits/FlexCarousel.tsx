@@ -469,7 +469,7 @@ const FlexCarousel = ({
     let renderer: Renderer;
     try {
       renderer = new Renderer({
-        dpr: Math.min(window.devicePixelRatio || 1, 2),
+        dpr: Math.min(window.devicePixelRatio || 1, window.matchMedia('(max-width: 699.98px)').matches ? 1 : 1.25),
         alpha: true,
         premultipliedAlpha: true,
         antialias: false,
@@ -561,9 +561,11 @@ const FlexCarousel = ({
     let mode = 'spring';
     let wheelAt = 0;
     let raf = 0;
+    let autoplayTimer = 0;
     let last = performance.now();
     let visible = true;
     let alive = true;
+    let showedImage = false;
     let dirty = true;
     let activeIndex = -1;
     let interactedAt = -Infinity;
@@ -844,11 +846,11 @@ const FlexCarousel = ({
 
     const frame = (now: number) => {
       raf = 0;
+      if (!alive || !visible || document.hidden) return;
       if (resizePending) {
         resizePending = false;
         applyResize();
       }
-      if (!alive) return;
       const s = settingsRef.current;
       const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
@@ -953,7 +955,6 @@ const FlexCarousel = ({
         autoplayAt = now;
         step(m, 1);
       }
-      if (s.autoplay && !reducedMotion) animating = true;
 
       const travel = Math.abs(pos - lastPos) / dt;
       lastPos = pos;
@@ -1107,6 +1108,10 @@ const FlexCarousel = ({
         lensUniforms.uStrength.value = effects.strength * (1 - focusEase);
         lensUniforms.uSceneAlpha.value = effects.sceneAlpha;
         renderer.render({ scene: lensMesh });
+        if (!showedImage && draws.some(draw => slots[draw.i].loaded)) {
+          showedImage = true;
+          onReady?.(true);
+        }
       }
 
       let nextHover = '';
@@ -1123,11 +1128,19 @@ const FlexCarousel = ({
         else container.removeAttribute('data-hover');
       }
 
-      if (visible && (animating || waiting || dirty || pointer.down)) raf = requestAnimationFrame(frame);
+      if (raf) return;
+      if (animating || waiting || dirty || pointer.down) {
+        raf = requestAnimationFrame(frame);
+      } else if (s.autoplay && !reducedMotion && introState.done && !pointer.over && !hasFocus && focus.target === 0) {
+        // Wake for the next advance without repainting a settled carousel.
+        const delay = Math.max(32, autoplayAt + s.interval * 1000 - now, interactedAt + 3000 - now);
+        autoplayTimer = window.setTimeout(start, delay);
+      }
     };
 
     const start = () => {
-      if (raf || !visible || !alive) return;
+      window.clearTimeout(autoplayTimer);
+      if (raf || !visible || !alive || document.hidden) return;
       last = performance.now();
       raf = requestAnimationFrame(frame);
     };
@@ -1164,7 +1177,7 @@ const FlexCarousel = ({
       const [x, y] = localPoint(e);
       pointer.x = x;
       pointer.y = y;
-      pointer.over = true;
+      pointer.over = e.pointerType !== 'touch';
       if (pointer.down && e.pointerId === pointer.id) {
         const dx = x - pointer.startX;
         const dy = y - pointer.startY;
@@ -1316,13 +1329,15 @@ const FlexCarousel = ({
     };
 
     const onFocus = () => {
-      hasFocus = true;
+      hasFocus = container.matches(':focus-visible');
     };
     const onBlur = () => {
       hasFocus = false;
+      start();
     };
     const onVisibility = () => {
-      if (!document.hidden) start();
+      if (document.hidden) window.clearTimeout(autoplayTimer);
+      else start();
     };
 
     container.addEventListener('pointerdown', onPointerDown);
@@ -1358,8 +1373,6 @@ const FlexCarousel = ({
       const settings = settingsRef.current;
       if (settings) step(metrics(settings), direction);
     };
-    onReady?.(true);
-
     return () => {
       alive = false;
       visible = false;
@@ -1367,6 +1380,7 @@ const FlexCarousel = ({
       onReady?.(false);
       engineRef.current = null;
       cancelAnimationFrame(raf);
+      window.clearTimeout(autoplayTimer);
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
       container.removeEventListener('pointerdown', onPointerDown);

@@ -29,6 +29,7 @@ export function attachRackMotion(track: HTMLDivElement, initialIndex: number, on
   const listener = { signal: events.signal };
   const rail: Spring = { position: 0, velocity: 0 };
   const swings = garments.map(() => ({ position: 0, velocity: 0 }));
+  const transforms: string[] = [];
   let stops: number[] = [];
   let measuredWidth = -1;
   let max = 0;
@@ -63,13 +64,16 @@ export function attachRackMotion(track: HTMLDivElement, initialIndex: number, on
     // Keep the scroll position in bounds and let the hangers give at either end.
     const shift = motionPreference.matches ? 0 : offset - rail.position;
     if (destination !== null || drag?.moving) track.scrollLeft = offset;
-    track.style.setProperty("--rack-shift", `${shift.toFixed(2)}px`);
+    const trackShift = `${shift.toFixed(2)}px`;
+    if (track.style.getPropertyValue("--rack-shift") !== trackShift) track.style.setProperty("--rack-shift", trackShift);
     for (const [index, garment] of garments.entries()) {
       // React Bits Depth Carousel projection, adapted to the rack's spring position.
       const depth = clamp((stops[index] - rail.position) / spacing, -1, 1);
-      garment.style.setProperty("--rack-depth", `${(-Math.abs(depth) * 42).toFixed(2)}px`);
-      garment.style.setProperty("--rack-yaw", `${(-depth * 25).toFixed(2)}deg`);
-      garment.style.setProperty("--rack-swing", `${swings[index].position.toFixed(2)}deg`);
+      const swing = Math.abs(stops[index] - offset) <= measuredWidth ? swings[index].position : 0;
+      const pose = `translateZ(${(-Math.abs(depth) * 42).toFixed(1)}px) rotateY(${(-depth * 25).toFixed(1)}deg) rotateZ(${swing.toFixed(1)}deg)`;
+      if (transforms[index] === pose) continue;
+      transforms[index] = pose;
+      garment.style.setProperty("--rack-pose", pose);
     }
     updateSelection();
   }
@@ -85,8 +89,6 @@ export function attachRackMotion(track: HTMLDivElement, initialIndex: number, on
 
   function tick(now: number) {
     animationFrame = 0;
-    // A resize can emit a scroll event before ResizeObserver has updated the stops.
-    measure();
     const elapsed = lastTime ? clamp((now - lastTime) / 1000, .001, .032) : 1 / 60;
     lastTime = now;
     if (!drag?.moving && destination === null) rail.position = track.scrollLeft;
@@ -210,7 +212,7 @@ export function attachRackMotion(track: HTMLDivElement, initialIndex: number, on
     moveTo(closest(projected), velocity);
   }
 
-  track.addEventListener("scroll", schedule, listener);
+  track.addEventListener("scroll", schedule, { ...listener, passive: true });
   track.addEventListener("pointerdown", startDrag, listener);
   track.addEventListener("pointermove", dragRack, listener);
   track.addEventListener("pointerup", finishDrag, listener);
