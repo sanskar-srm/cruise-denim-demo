@@ -104,7 +104,8 @@ export function attachRackMotion(track: HTMLDivElement, initialIndex: number, on
     let stillSwinging = false;
     for (const [index, swing] of swings.entries()) {
       // Slightly different responses keep the garments from moving in lockstep.
-      stepSpring(swing, lean, 130 - index * 14, 11 - index, elapsed);
+      const weightVariation = index % 3;
+      stepSpring(swing, lean, 130 - weightVariation * 14, 11 - weightVariation, elapsed);
       stillSwinging ||= !atRest(swing, 0, .04);
     }
 

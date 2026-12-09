@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createElement, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { attachRackMotion } from "./rack-motion";
 import GlassSurface from "./react-bits/GlassSurface";
+import FlexCarousel from "./react-bits/FlexCarousel";
 
 const products = [
   { id: "wide-jean", name: "Wide Leg Jean", category: "Denim", color: "Vintage Blue", price: 2990, sizes: ["28", "30", "32", "34", "36"], description: "Wide leg denim with a vintage wash and fading through the front." },
@@ -24,20 +25,131 @@ type Category = (typeof categories)[number];
 type BagItem = { id: Product["id"]; size: string; quantity: number };
 type Panel = "product" | "bag" | null;
 const currency = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
+const featuredProducts = [products[1], products[0], products[8], products[2], products[3]];
+const featuredSlides = featuredProducts.map(item => ({
+  src: `/cruise/${item.id}-feature.webp`,
+  alt: `${item.name} in ${item.color}`,
+  title: item.name,
+}));
 
-function Icon({ name }: { name: "bag" | "left" | "right" | "close" | "menu" }) {
+function Icon({ name }: { name: "bag" | "left" | "right" | "close" | "home" | "rack" | "grid" }) {
   const paths = {
     bag: "M5 8h14l1 13H4L5 8Zm4 1V6a3 3 0 0 1 6 0v3",
     left: "m14 6-6 6 6 6",
     right: "m10 6 6 6-6 6",
     close: "m6 6 12 12M18 6 6 18",
-    menu: "M4 6h16M4 12h16M4 18h16",
+    home: "m3 10 9-7 9 7v10H3Zm6 10v-6h6v6",
+    rack: "M10 7a2 2 0 1 1 4 0c0 1-2 2-2 3v1m0 0-8 5a1 1 0 0 0 1 2h14a1 1 0 0 0 1-2Z",
+    grid: "M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z",
   };
   return <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
 }
 
+const rotationInterval = 4;
+
+function FeaturedCarousel({ onQuickShop, dialogOpen }: {
+  onQuickShop: (item: Product) => void;
+  dialogOpen: boolean;
+}) {
+  const [ready, setReady] = useState(false);
+  const fallback = useRef<HTMLDivElement>(null);
+  const autoplay = !dialogOpen;
+
+  useEffect(() => {
+    const track = fallback.current;
+    if (ready || !autoplay || !track || !("IntersectionObserver" in window)) return;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let timer: number | undefined;
+    const observer = new IntersectionObserver(([entry]) => {
+      window.clearInterval(timer);
+      if (entry.intersectionRatio < .5) return;
+      timer = window.setInterval(() => {
+        if (motion.matches || document.hidden || track.matches(":hover, :active, :focus-within")) return;
+        const atEnd = track.scrollLeft >= track.scrollWidth - track.clientWidth - 2;
+        const distance = (track.firstElementChild?.getBoundingClientRect().width ?? track.clientWidth) + 12;
+        track.scrollTo({ left: atEnd ? 0 : track.scrollLeft + distance, behavior: atEnd ? "instant" : "smooth" });
+      }, rotationInterval * 1000);
+    }, { threshold: .5 });
+    observer.observe(track);
+    return () => {
+      observer.disconnect();
+      window.clearInterval(timer);
+    };
+  }, [autoplay, ready]);
+
+  return (
+    <div className="featured-stage">
+      <div className="featured-webgl" aria-hidden={!ready} inert={!ready}>
+        <FlexCarousel items={featuredSlides} preset="ribbon" intro="none" cardHeight={0.91}
+          gap={16} radius={12} bend={0.25} dispersion={0.22} squeeze={0.07}
+          captions={false} captureWheel={false} focusOnClick={false}
+          autoplay={autoplay} interval={rotationInterval} onReady={setReady}
+          onSelect={index => onQuickShop(featuredProducts[index])} />
+      </div>
+      {!ready && <div className="featured-fallback" ref={fallback} role="group" aria-label="Featured products">
+        {featuredProducts.map((item, index) => (
+          <button type="button" key={item.id} aria-label={`Quick shop ${item.name}`} onClick={() => onQuickShop(item)}>
+            <img src={featuredSlides[index].src} alt={featuredSlides[index].alt} width="560" height="680" fetchPriority={index === 0 ? "high" : "auto"} />
+          </button>
+        ))}
+      </div>}
+      <h1 id="hero-title">Denim in rotation</h1>
+    </div>
+  );
+}
+
+const mobileDestinations = [
+  { id: "home", label: "Home", icon: "home" },
+  { id: "collection", label: "Arrivals", icon: "rack" },
+  { id: "all-styles", label: "Shop", icon: "grid" },
+] as const;
+
+function MobileTabs({ mobile, glassReady, count, openBag }: {
+  mobile: boolean;
+  glassReady: boolean;
+  count: number;
+  openBag: () => void;
+}) {
+  const [current, setCurrent] = useState(0);
+
+  useEffect(() => {
+    if (!mobile) return;
+    const update = () => {
+      const visible = mobileDestinations.findLastIndex(({ id }) => (document.getElementById(id)?.getBoundingClientRect().top ?? Infinity) <= 110);
+      setCurrent(Math.max(0, visible));
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [mobile]);
+
+  return createElement(mobile && glassReady ? "liquid-glass" : "div", {
+    className: "shop-glass-scene mobile-tabs-scene",
+    ...(mobile && glassReady ? { backdrop: "/cruise/mobile-tab-glass.webp" } : {}),
+  },
+    <nav className="mobile-tabs-layout" aria-label="Mobile shop navigation">
+      <div className="mobile-tabs" {...{ glass: "" }}>
+        <span className="mobile-tab-indicator" aria-hidden="true" style={{ translate: `${100 * current}% 0` }} {...{ glass: "" }} />
+        {mobileDestinations.map(({ id, label, icon }, index) => (
+          <a href={`#${id}`} key={id} aria-current={current === index ? "location" : undefined}>
+            <Icon name={icon} /><span>{label}</span>
+          </a>
+        ))}
+      </div>
+      <button className="mobile-bag-tab" type="button" {...{ glass: "" }} aria-label={`Shopping bag, ${count} items`} onClick={openBag}>
+        <span className="mobile-bag-icon"><Icon name="bag" />{count > 0 && <span className="mobile-bag-count" aria-hidden="true">{count}</span>}</span>
+        <span>Bag</span>
+      </button>
+    </nav>,
+  );
+}
+
 function ClothingRack({ items, onQuickShop }: { items: readonly Product[]; onQuickShop: (item: Product) => void }) {
-  const initialIndex = items.length > 1 ? 1 : 0;
+  const initialIndex = items.length > 3 ? 2 : Math.min(1, items.length - 1);
   const [active, setActive] = useState(initialIndex);
   const rail = useRef<HTMLDivElement>(null);
   const motion = useRef<ReturnType<typeof attachRackMotion> | null>(null);
@@ -111,16 +223,87 @@ function ClothingRack({ items, onQuickShop }: { items: readonly Product[]; onQui
   );
 }
 
+function ProductCard({ item, glassReady, onQuickShop }: {
+  item: Product;
+  glassReady: boolean;
+  onQuickShop: (item: Product) => void;
+}) {
+  const card = useRef<HTMLButtonElement>(null);
+  const [inView, setInView] = useState(false);
+  const backdrop = `/cruise/${item.id}-card.webp`;
+  const useRefraction = glassReady && inView;
+
+  useEffect(() => {
+    if (!glassReady || !card.current) return;
+    // Each upgraded card owns a WebGL context. Release it as the card scrolls away.
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.intersectionRatio >= .35), { threshold: .35 });
+    observer.observe(card.current);
+    return () => observer.disconnect();
+  }, [glassReady]);
+
+  const summary = (
+    <span className="product-summary liquid-glass" {...(useRefraction ? { glass: "" } : {})}>
+      <strong>{item.name}</strong>
+      <span className="amount">{currency.format(item.price)}</span>
+      <span>{item.color}</span>
+    </span>
+  );
+
+  return (
+    <button ref={card} type="button" className="product-card" onClick={() => onQuickShop(item)}>
+      {createElement(useRefraction ? "liquid-glass" : "span", {
+        className: "product-scene",
+        ...(useRefraction ? { backdrop } : {}),
+      },
+        <img className="product-photo" src={backdrop} alt="" width="560" height="880" loading="lazy" />,
+        summary,
+      )}
+    </button>
+  );
+}
+
 export default function Storefront() {
   const [category, setCategory] = useState<Category>("All");
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuToggle = useRef<HTMLButtonElement>(null);
   const [product, setProduct] = useState<Product>(products[0]);
   const [size, setSize] = useState("");
   const [bag, setBag] = useState<BagItem[]>([]);
   const [bagReady, setBagReady] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
+  const [glassReady, setGlassReady] = useState(false);
+  const [mobile, setMobile] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 699.98px)");
+    const update = () => setMobile(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
+    if (!("IntersectionObserver" in window && "ResizeObserver" in window && "customElements" in window)) return;
+    const reducedTransparency = window.matchMedia("(prefers-reduced-transparency: reduce)");
+    let mounted = true;
+
+    async function loadGlass() {
+      if (reducedTransparency.matches) {
+        setGlassReady(false);
+        return;
+      }
+      try {
+        await import("@zerowing/liquid-glass");
+        if (mounted) setGlassReady(!reducedTransparency.matches);
+      } catch { /* Keep the CSS glass if the enhancement cannot load. */ }
+    }
+
+    void loadGlass();
+    reducedTransparency.addEventListener("change", loadGlass);
+    return () => {
+      mounted = false;
+      reducedTransparency.removeEventListener("change", loadGlass);
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -166,88 +349,64 @@ export default function Storefront() {
   const count = bag.reduce((sum, item) => sum + item.quantity, 0);
   const subtotal = bag.reduce((sum, item) => sum + (products.find(p => p.id === item.id)?.price ?? 0) * item.quantity, 0);
   const visible = products.filter(item => category === "All" || category === item.category);
+  const desktopGlass = glassReady && !mobile;
 
   return (
     <>
-      <header className="site-header" data-menu-open={menuOpen} onKeyDown={event => {
-        if (event.key !== "Escape" || !menuOpen) return;
-        setMenuOpen(false);
-        if (menuToggle.current?.offsetWidth) menuToggle.current.focus();
-      }}>
-        <GlassSurface className="header-pill" width="100%" height="auto" borderRadius={40}
-          borderWidth={.11} distortionScale={-18} redOffset={0} greenOffset={2} blueOffset={4} saturation={1.2} backgroundOpacity={.64}>
-          <a className="wordmark" href="#" onClick={() => setMenuOpen(false)}><img src="/cruise/brand-mark.webp" alt="" width="32" height="32" />Cruise Denims</a>
-          <button ref={menuToggle} type="button" className="icon-button menu-toggle" aria-controls="shop-navigation"
-            aria-expanded={menuOpen} aria-label={menuOpen ? "Close menu" : "Open menu"} onClick={() => setMenuOpen(open => !open)}>
-            <Icon name={menuOpen ? "close" : "menu"} />
-          </button>
-          <nav id="shop-navigation" className="header-links" aria-label="Shop categories">
-            {categories.map(option => (
-              <a key={option} href="#collection" aria-current={option === category ? "true" : undefined} onClick={() => {
-                setCategory(option);
-                setMenuOpen(false);
-              }}>
-                {option === "All" ? "New arrivals" : option}
-              </a>
-            ))}
-          </nav>
-          <div className="header-actions">
-            <button className="icon-button bag-button" aria-label={`Shopping bag, ${count} items`} onClick={() => {
-              setMenuOpen(false);
-              setPanel("bag");
-            }}><Icon name="bag" /><span>{count}</span></button>
-          </div>
-        </GlassSurface>
+      <header className="site-header">
+        <a className="wordmark mobile-wordmark" href="#home"><img src="/cruise/brand-mark.webp" alt="" width="32" height="32" />Cruise Denims</a>
+        {createElement(desktopGlass ? "liquid-glass" : "div", {
+          className: "shop-glass-scene desktop-nav-scene",
+          ...(desktopGlass ? { backdrop: "/cruise/tab-glass.webp", dim: ".24" } : {}),
+        },
+          <div className="header-panes">
+            <div className="header-pill" {...{ glass: "" }}>
+              <a className="wordmark" href="#home"><img src="/cruise/brand-mark.webp" alt="" width="32" height="32" />Cruise Denims</a>
+              <nav id="shop-navigation" className="header-links" aria-label="Shop categories">
+                {categories.map(option => (
+                  <a key={option} href="#collection" aria-current={option === category ? "true" : undefined} onClick={() => setCategory(option)}>
+                    {option === "All" ? "New arrivals" : option}
+                  </a>
+                ))}
+              </nav>
+            </div>
+            <button type="button" className="icon-button bag-button" {...{ glass: "" }} aria-label={`Shopping bag, ${count} items`} onClick={() => setPanel("bag")}><Icon name="bag" /><span>{count}</span></button>
+          </div>,
+        )}
       </header>
 
       <main className="store">
-        <section className="hero" aria-labelledby="hero-title">
-          <div className="hero-copy">
-            <h1 id="hero-title">Denim in<br />rotation</h1>
-            <p>Wide leg jeans, dark indigo jackets and washed layers.</p>
-            <div className="hero-actions">
-              <a className="primary" href="#collection" onClick={() => setCategory("Denim")}>Shop jeans</a>
-              <a className="hero-secondary" href="#collection" onClick={() => setCategory("Jackets")}>Shop jackets</a>
-            </div>
-          </div>
-          <div className="hero-media">
-            <img src="/cruise/campaign-jacket.webp" alt="Side profile of a model in a dark indigo zip jacket" width="658" height="1100" fetchPriority="high" />
-            <img src="/cruise/campaign-jeans.webp" alt="Wide leg blue denim styled with white sneakers" width="738" height="990" />
-          </div>
+        <section className="hero" id="home" aria-labelledby="hero-title">
+          <FeaturedCarousel onQuickShop={showProduct} dialogOpen={panel !== null} />
         </section>
 
         <section id="collection" className="collection" aria-labelledby="collection-title">
           <div className="collection-heading">
             <div className="collection-title">
               <h2 id="collection-title">New arrivals</h2>
-              <a href="#rack">Browse the rack</a>
+              <a href="#all-styles">View products</a>
             </div>
             <div className="category-filter" role="group" aria-label="Filter by category">
               {categories.map(option => <button key={option} aria-pressed={option === category} onClick={() => setCategory(option)}>{option === "All" ? "All styles" : option}</button>)}
             </div>
           </div>
-          <div className="product-grid">
-            {visible.map(item => (
-              <button className="product-card" key={item.id} onClick={() => showProduct(item)}>
-                <div className="product-photo">
-                  <img src={`/cruise/${item.id}.webp`} alt="" width="560" height="680" loading="lazy" />
-                </div>
-                <div className="product-summary">
-                  <strong>{item.name}</strong>
-                  <span className="amount">{currency.format(item.price)}</span>
-                  <span>{item.color}</span>
-                </div>
-              </button>
-            ))}
-          </div>
           <div className="rack-section" id="rack">
-            <h3>On the rack</h3>
             <ClothingRack key={category} items={visible} onQuickShop={showProduct} />
           </div>
+          <section className="catalog" id="all-styles" aria-labelledby="catalog-title">
+            <h3 id="catalog-title">{category === "All" ? "Shop all styles" : `Shop ${category.toLowerCase()}`}</h3>
+            <div className="product-grid">
+              {visible.map(item => (
+                <ProductCard key={item.id} item={item} glassReady={glassReady} onQuickShop={showProduct} />
+              ))}
+            </div>
+          </section>
         </section>
       </main>
 
       <footer className="footer"><a className="wordmark" href="#"><img src="/cruise/brand-mark.webp" alt="" width="32" height="32" />Cruise Denims</a><a href="#">Back to top</a></footer>
+
+      <MobileTabs mobile={mobile} glassReady={glassReady} count={count} openBag={() => setPanel("bag")} />
 
       <dialog ref={dialog} className="drawer" aria-label={panel === "product" ? product.name : "Shopping bag"}
         onClose={() => setPanel(null)} onClick={event => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
