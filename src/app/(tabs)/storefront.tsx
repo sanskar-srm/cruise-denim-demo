@@ -8,6 +8,7 @@ import { attachRackMotion } from "./rack-motion";
 import { categories, currency, productImage, products, type Category, type Product } from "./catalog";
 import { CatalogView, CategoryFilter } from "./catalog-view";
 import { useShop } from "./shop-state";
+import { NavbarBrand } from "./navbar-brand";
 
 const FlexCarousel = dynamic(() => import("./react-bits/FlexCarousel"), { ssr: false });
 const featuredProducts = products.filter(item => item.directory || item.id === "wide-jean" || item.id === "wash-hoodie");
@@ -72,13 +73,13 @@ function FeaturedCarousel({ onQuickShop, dialogOpen }: {
           autoplay={autoplay} interval={rotationInterval} onReady={setReady}
           onSelect={index => onQuickShop(featuredProducts[index])} />
       </div>
-      {!ready && <div className="featured-fallback" ref={fallback} role="group" aria-label="Featured products">
+      <div className="featured-fallback" ref={fallback} role="group" aria-label="Featured products" aria-hidden={ready} inert={ready}>
         {featuredProducts.map((item, index) => (
           <button type="button" key={item.id} aria-label={`Quick shop ${item.name}`} onClick={() => onQuickShop(item)}>
             <img src={featuredSlides[index].src} alt={featuredSlides[index].alt} width="560" height="680" fetchPriority={index === 0 ? "high" : "auto"} loading={index > 1 ? "lazy" : "eager"} decoding="async" />
           </button>
         ))}
-      </div>}
+      </div>
       <h1 id="hero-title">Denim in rotation</h1>
     </div>
   );
@@ -264,14 +265,14 @@ export default function Storefront() {
   return (
     <>
       <header className="site-header">
-        <a className="wordmark mobile-wordmark" href="#home"><img src="/cruise/brand-mark.webp" alt="" width="32" height="32" />Cruise Denims</a>
+        <a className="wordmark mobile-wordmark" href="#home"><NavbarBrand /></a>
         {createElement(desktopGlass ? "liquid-glass" : "div", {
           className: "shop-glass-scene desktop-nav-scene",
           ...(desktopGlass ? { backdrop: "/cruise/tab-glass.webp", dim: ".24" } : {}),
         },
           <div className="header-panes">
             <div className="header-pill" {...{ glass: "" }}>
-              <a className="wordmark" href="#home"><img src="/cruise/brand-mark.webp" alt="" width="32" height="32" />Cruise Denims</a>
+              <a className="wordmark" href="#home"><NavbarBrand /></a>
               <nav id="shop-navigation" className="header-links" aria-label="Shop categories">
                 {categories.map(option => (
                   <a key={option} href="#collection" aria-current={option === category ? "true" : undefined} onClick={() => setCategory(option)}>

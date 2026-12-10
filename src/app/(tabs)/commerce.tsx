@@ -5,12 +5,13 @@ import { useRouter } from "next/navigation";
 import { createElement, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { currency, findProduct, productImage, type Product } from "./catalog";
 import { orderSteps, orderTotal, useShop } from "./shop-state";
+import { NavbarBrand } from "./navbar-brand";
 
 export function CommerceFrame({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
   const { count } = useShop();
   return <>
     <header className="commerce-header">
-      <Link href="/" className="wordmark"><img src="/cruise/brand-mark.webp" alt="" width="32" height="32" />Cruise Denims</Link>
+      <Link href="/" className="wordmark"><NavbarBrand /></Link>
       <nav aria-label="Store navigation">
         <Link href="/shop">Shop</Link>
         <Link href="/orders">Track order</Link>

@@ -940,6 +940,7 @@ const FlexCarousel = ({
 
       if (
         s.autoplay &&
+        showedImage &&
         !reducedMotion &&
         introState.done &&
         focus.target === 0 &&
@@ -1108,8 +1109,11 @@ const FlexCarousel = ({
         lensUniforms.uStrength.value = effects.strength * (1 - focusEase);
         lensUniforms.uSceneAlpha.value = effects.sceneAlpha;
         renderer.render({ scene: lensMesh });
-        if (!showedImage && draws.some(draw => slots[draw.i].loaded)) {
+        const centered = slots[activeIndex];
+        if (!showedImage && introState.done && (centered?.ready === 1 ||
+          (centered?.failed && draws.some(draw => slots[draw.i].ready === 1)))) {
           showedImage = true;
+          autoplayAt = now;
           onReady?.(true);
         }
       }
@@ -1131,7 +1135,7 @@ const FlexCarousel = ({
       if (raf) return;
       if (animating || waiting || dirty || pointer.down) {
         raf = requestAnimationFrame(frame);
-      } else if (s.autoplay && !reducedMotion && introState.done && !pointer.over && !hasFocus && focus.target === 0) {
+      } else if (s.autoplay && showedImage && !reducedMotion && !pointer.over && !hasFocus && focus.target === 0) {
         // Wake for the next advance without repainting a settled carousel.
         const delay = Math.max(32, autoplayAt + s.interval * 1000 - now, interactedAt + 3000 - now);
         autoplayTimer = window.setTimeout(start, delay);
